@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>F1 Racer — Mobile + PC</title>
+  <style>
+    :root{
+      --bg:#0b0e13; --road:#1b1f2a; --lane:#2b3244; --car:#e10600; --enemy:#00d2ff; --text:#e6edf3; --accent:#ffc107;
+      --hud-bg: rgba(18,22,30,.6);
+    }
+    *{box-sizing:border-box;}
+    html,body{height:100%;}
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:radial-gradient(1200px 700px at 50% -10%, #121826 0%, #0b0e13 65%);color:var(--text);overflow:hidden;}
+    canvas{display:block;position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated;}
+
+    /* HUD */
+    .hud{position:fixed;top:0;left:0;right:0;display:flex;gap:.75rem;align-items:center;justify-content:space-between;padding:.75rem 1rem;pointer-events:none}
+    .chip{background:var(--hud-bg);backdrop-filter: blur(8px);padding:.5rem .75rem;border-radius:999px;border:1px solid rgba(255,255,255,.08);box-shadow:0 4px 18px rgba(0,0,0,.25);pointer-events:auto}
+    .group{display:flex;gap:.5rem;align-items:center}
+    .title{font-weight:700;letter-spacing:.5px}
+    .muted{opacity:.8;font-weight:600}
+    button.icon{background:var(--hud-bg);border:1px solid rgba(255,255,255,.1);color:var(--text);border-radius:12px;padding:.5rem .6rem;cursor:pointer;pointer-events:auto}
+    button.icon:active{transform:translateY(1px)}
+    .help{position:fixed;left:50%;transform:translateX(-50%);bottom:1rem;background:var(--hud-bg);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:.6rem .8rem;display:flex;gap:.8rem;align-items:center;pointer-events:none}
+    .kbd{background:#11151d;border:1px solid #2a2f3b;border-bottom-width:3px;border-radius:6px;padding:.15rem .35rem;font-weight:700;letter-spacing:.5px}
+
+    /* Touch controls */
+    .controls{position:fixed;inset:auto 0 0 0;padding:1rem;display:grid;grid-template-columns:1fr 1fr 1fr;gap:1rem;pointer-events:none}
+    .btn{pointer-events:auto;user-select:none;touch-action:none;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:18px;height:64px;font-weight:800}
+    .btn:active{transform:scale(.98)}
+    .btn span{font-size:1.1rem}
+    @media (min-width:900px){ .controls{display:none} }
+
+    /* Start/Pause modal */
+    .modal{position:fixed;inset:0;display:grid;place-items:center;background:linear-gradient(180deg, rgba(0,0,0,.55), rgba(0,0,0,.75));}
+    .card{width:min(680px,92vw);background:#0f1420;border:1px solid #2a3143;border-radius:20px;box-shadow:0 30px 60px rgba(0,0,0,.45);padding:1.25rem}
+    .row{display:flex;gap:1rem;flex-wrap:wrap}
+    .card h1{margin:.25rem 0 .75rem;font-size:1.8rem}
+    .card p{opacity:.9;line-height:1.45}
+    .pill{display:inline-flex;align-items:center;gap:.45rem;background:#121826;border:1px solid #2a3143;border-radius:999px;padding:.35rem .6rem;font-weight:700}
+    .cta{display:inline-flex;align-items:center;gap:.5rem;background:linear-gradient(180deg,#e10600,#a90500);border:none;color:white;padding:.8rem 1rem;border-radius:12px;font-weight:800;cursor:pointer}
+    .cta:active{transform:translateY(1px)}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+    @media (max-width:640px){ .grid{grid-template-columns:1fr}}
+
+    a.link{color:var(--accent);text-decoration:none}
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div class="hud">
+    <div class="group">
+      <div class="chip title">F1 Racer</div>
+      <div class="chip">Speed: <span id="speed">0</span> km/h</div>
+      <div class="chip">Score: <span id="score">0</span></div>
+      <div class="chip">Best: <span id="best">0</span></div>
+    </div>
+    <div class="group">
+      <button class="icon" id="muteBtn" title="Toggle Sound">🔊</button>
+      <button class="icon" id="pauseBtn" title="Pause/Resume (P)">⏸️</button>
+      <button class="icon" id="resetBtn" title="Restart (R)">🔁</button>
+    </div>
+  </div>
+
+  <div class="help">
+    <span class="muted">Desktop:</span>
+    <span class="kbd">A</span><span class="kbd">D</span> / <span class="kbd">←</span><span class="kbd">→</span>
+    <span class="muted">Boost:</span> <span class="kbd">Shift</span>
+    <span class="muted">Pause:</span> <span class="kbd">P</span>
+  </div>
+
+  <div class="controls" id="touchControls">
+    <div class="btn" id="leftBtn" aria-label="Left"><span>⟵</span></div>
+    <div class="btn" id="boostBtn" aria-label="Boost"><span>⚡ Boost</span></div>
+    <div class="btn" id="rightBtn" aria-label="Right"><span>⟶</span></div>
+  </div>
+
+  <div class="modal" id="modal">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <div class="pill">🏁 F1 Racer</div>
+        <div class="pill">Mobile + PC</div>
+      </div>
+      <h1>Arcade F1 racing — built for touch & keyboard</h1>
+      <p>Steer your F1 car, weave through traffic, and chase a new high score. Works on phones, tablets, and desktop. No install.</p>
+      <div class="grid" style="margin:.75rem 0 1rem">
+        <div>
+          <h3>Keyboard</h3>
+          <p><span class="kbd">A</span>/<span class="kbd">D</span> or <span class="kbd">←</span>/<span class="kbd">→</span> to steer. Hold <span class="kbd">Shift</span> for <b>Boost</b>. Press <span class="kbd">P</span> to pause, <span class="kbd">R</span> to restart.</p>
+        </div>
+        <div>
+          <h3>Touch</h3>
+          <p>Use on‑screen <b>Left</b>, <b>Right</b>, and <b>Boost</b> buttons. You can also swipe left/right anywhere.</p>
+        </div>
+      </div>
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <button class="cta" id="startBtn">▶️ Start Racing</button>
+        <p style="opacity:.8;margin:0">Tip: Add to Home Screen for a full‑screen app feel.</p>
+      </div>
+      <p style="margin-top:.75rem;font-size:.9rem;opacity:.7">Made for demo purposes — no ads, no tracking. <a class="link" href="#" id="howItWorks">How it works</a></p>
+    </div>
+  </div>
+
+  <audio id="sfxBoost" preload="auto">
+    <source src="data:audio/wav;base64,UklGRpQBAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABYBHG1hZGUgaW4gY2hhdCwgYnJpZWYgYmxpcC4=" type="audio/wav" />
+  </audio>
+  <audio id="sfxCrash" preload="auto">
+    <source src="data:audio/wav;base64,UklGRpQBAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABYBHG1hZGUgaW4gY2hhdCwgYnJpZWYgYmxpcC4=" type="audio/wav" />
+  </audio>
+
+  <script>
+  // Tiny helper: state & math
+  const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
+  const rnd=(a,b)=>Math.random()*(b-a)+a;
+
+  const canvas=document.getElementById('game');
+  const ctx=canvas.getContext('2d');
+  let W=0,H=0, DPR=Math.min(2, window.devicePixelRatio||1);
+
+  function resize(){
+    W=canvas.width= Math.floor(window.innerWidth*DPR);
+    H=canvas.height=Math.floor(window.innerHeight*DPR);
+    canvas.style.width=window.innerWidth+"px";
+    canvas.style.height=window.innerHeight+"px";
+    // recompute lanes
+    road.x=W*0.18; road.w=W*0.64; laneW=road.w/4; // 4 lanes
+    player.y = H*0.75; player.x = road.x + laneW*1.5; // center lanes
+  }
+  window.addEventListener('resize', resize);
+
+  // Game objects
+  const road={x:0,w:0,scroll:0};
+  let laneW=0;
+  const player={x:0,y:0,w:60,h:120,color:getComputedStyle(document.documentElement).getPropertyValue('--car').trim(), vx:0};
+  const enemies=[];
+  const particles=[];
+
+  // Gameplay state
+  let running=false, paused=false, last=0, score=0, best= +localStorage.getItem('f1_best')||0;
+  let speed=0, baseSpeed=16, maxSpeed=38, boost=false, boostEnergy=1, boostCooldown=0;
+
+  // UI refs
+  const elSpeed=document.getElementById('speed');
+  const elScore=document.getElementById('score');
+  const elBest=document.getElementById('best'); elBest.textContent=best;
+  const modal=document.getElementById('modal');
+  const startBtn=document.getElementById('startBtn');
+  const pauseBtn=document.getElementById('pauseBtn');
+  const resetBtn=document.getElementById('resetBtn');
+  const muteBtn=document.getElementById('muteBtn');
+  const sfxBoost=document.getElementById('sfxBoost');
+  const sfxCrash=document.getElementById('sfxCrash');
+  let muted=false;
+
+  function playSfx(a){ if(muted) return; try{ a.currentTime=0; a.play(); }catch(e){} }
+
+  // Input
+  const keys={left:false,right:false,boost:false};
+  window.addEventListener('keydown',e=>{
+    if(e.key==='ArrowLeft'||e.key.toLowerCase()==='a') keys.left=true;
+    if(e.key==='ArrowRight'||e.key.toLowerCase()==='d') keys.right=true;
+    if(e.key==='Shift') keys.boost=true;
+    if(e.key.toLowerCase()==='p'){ togglePause(); }
+    if(e.key.toLowerCase()==='r'){ restart(); }
+  });
+  window.addEventListener('keyup',e=>{
+    if(e.key==='ArrowLeft'||e.key.toLowerCase()==='a') keys.left=false;
+    if(e.key==='ArrowRight'||e.key.toLowerCase()==='d') keys.right=false;
+    if(e.key==='Shift') keys.boost=false;
+  });
+
+  // Touch + swipe
+  const leftBtn=document.getElementById('leftBtn');
+  const rightBtn=document.getElementById('rightBtn');
+  const boostBtn=document.getElementById('boostBtn');
+  function bindHold(btn, prop){
+    let hold=false; const on=(e)=>{e.preventDefault(); hold=true; keys[prop]=true};
+    const off=(e)=>{e&&e.preventDefault(); hold=false; keys[prop]=false};
+    btn.addEventListener('touchstart',on,{passive:false});
+    btn.addEventListener('touchend',off); btn.addEventListener('touchcancel',off);
+    btn.addEventListener('mousedown',on); btn.addEventListener('mouseup',off); btn.addEventListener('mouseleave',off);
+  }
+  bindHold(leftBtn,'left'); bindHold(rightBtn,'right'); bindHold(boostBtn,'boost');
+
+  // Basic swipe anywhere
+  let touchStartX=null;
+  window.addEventListener('touchstart',e=>{ touchStartX=e.touches[0].clientX; });
+  window.addEventListener('touchmove',e=>{
+    if(touchStartX==null) return;
+    const dx=e.touches[0].clientX - touchStartX;
+    keys.left = dx<-24; keys.right = dx>24;
+  },{passive:true});
+  window.addEventListener('touchend',()=>{ keys.left=false; keys.right=false; touchStartX=null; });
+
+  // Buttons
+  startBtn.addEventListener('click',()=>{ modal.style.display='none'; start(); });
+  pauseBtn.addEventListener('click',()=>togglePause());
+  resetBtn.addEventListener('click',()=>restart());
+  muteBtn.addEventListener('click',()=>{ muted=!muted; muteBtn.textContent = muted? '🔈':'🔊'; });
+  document.getElementById('howItWorks').addEventListener('click',e=>{
+    e.preventDefault(); alert('The game uses a single HTML canvas and JavaScript. It draws the road, your car, AI cars, and particles every frame with requestAnimationFrame. Physics is arcade‑style rectangles with simple collision. High score is saved in localStorage.');
+  });
+
+  function start(){
+    running=true; paused=false; last=performance.now(); score=0; speed=baseSpeed; enemies.length=0; particles.length=0; boostEnergy=1; boostCooldown=0;
+    spawnTimer=0; player.x = road.x + laneW*1.5; player.vx=0;
+    requestAnimationFrame(loop);
+  }
+  function restart(){ modal.style.display='none'; start(); }
+  function togglePause(){ if(!running){return} paused=!paused; if(!paused){ last=performance.now(); requestAnimationFrame(loop); } }
+  window.addEventListener('blur',()=>{ if(running) paused=true; });
+
+  // Spawning
+  let spawnTimer=0;
+  function spawnEnemy(){
+    const lane = Math.floor(rnd(0,4));
+    const w = 60 + rnd(-8,8), h = 120 + rnd(-10,10);
+    enemies.push({ x: road.x + laneW*lane + laneW*0.25, y: -h-20, w, h, vy: speed*0.9 + rnd(-3,2), color:getComputedStyle(document.documentElement).getPropertyValue('--enemy').trim()});
+  }
+
+  function addParticles(x,y,count,color){
+    for(let i=0;i<count;i++){
+      particles.push({x,y, vx:rnd(-3,3), vy:rnd(-2,1), life:rnd(12,24), color});
+    }
+  }
+
+  function resetBest(){ best = Math.max(best, Math.floor(score)); localStorage.setItem('f1_best', best); elBest.textContent=best; }
+
+  // Drawing helpers
+  function drawCar(x,y,w,h,color){
+    // body
+    ctx.fillStyle=color; ctx.fillRect(x,y,w,h);
+    // cockpit
+    ctx.fillStyle='rgba(255,255,255,.9)'; ctx.fillRect(x+w*0.2,y+h*0.15,w*0.6,h*0.2);
+    // wings
+    ctx.fillStyle='rgba(0,0,0,.12)';
+    ctx.fillRect(x-10,y+h*0.05, w+20, 10); // front
+    ctx.fillRect(x-10,y+h*0.85, w+20, 10); // rear
+    // wheels
+    ctx.fillStyle='black';
+    const wh = Math.max(6, h*0.12);
+    ctx.fillRect(x-6,y+h*0.25,6,wh);
+    ctx.fillRect(x+w,y+h*0.25,6,wh);
+    ctx.fillRect(x-6,y+h*0.65,6,wh);
+    ctx.fillRect(x+w,y+h*0.65,6,wh);
+  }
+
+  function drawRoad(){
+    // asphalt
+    ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--road');
+    ctx.fillRect(road.x,0,road.w,H);
+    // side grass
+    ctx.fillStyle='#0a3318'; ctx.fillRect(0,0,road.x,H); ctx.fillRect(road.x+road.w,0,W-(road.x+road.w),H);
+    // lane lines
+    ctx.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue('--lane');
+    ctx.lineWidth = 6*DPR;
+    ctx.setLineDash([24*DPR, 28*DPR]);
+    ctx.lineDashOffset = road.scroll;
+    for(let i=1;i<4;i++){
+      const x = road.x + laneW*i; ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  }
+
+  function collide(a,b){ return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y; }
+
+  function loop(ts){
+    if(!running) return; if(paused){ return; }
+    const dt = Math.min(32, ts - last); last=ts; // clamp delta
+
+    // Speed control
+    const target = baseSpeed + Math.min(1, score/1200) * (maxSpeed-baseSpeed);
+    if(boost && boostEnergy>0 && boostCooldown<=0){ speed = target*1.5; boostEnergy -= dt/2000; if(!muted) playSfx(sfxBoost); }
+    else { speed += (target - speed) * 0.03; }
+    boost = keys.boost; if(boostEnergy<=0){ boost=false; boostCooldown = 1500; }
+    if(boostCooldown>0){ boostCooldown -= dt; if(boostCooldown<=0){ boostEnergy=1; }}
+
+    // Player movement
+    const accel = 0.8 * DPR;
+    if(keys.left) player.vx -= accel; if(keys.right) player.vx += accel; player.vx *= 0.88;
+    player.x += player.vx;
+    // keep in road
+    const minX = road.x + laneW*0.1; const maxX = road.x + road.w - player.w - laneW*0.1;
+    if(player.x<minX){ player.x=minX; player.vx=0; }
+    if(player.x>maxX){ player.x=maxX; player.vx=0; }
+
+    // Spawning enemies
+    spawnTimer -= dt;
+    if(spawnTimer<=0){ spawnEnemy(); spawnTimer = rnd(260, 520) - speed*6; }
+
+    // Update enemies
+    for(let i=enemies.length-1;i>=0;i--){
+      const e=enemies[i]; e.y += (speed - e.vy);
+      if(e.y>H+80){ enemies.splice(i,1); score += 10; addParticles(e.x+e.w/2,H-20,3,'rgba(255,255,255,.08)'); }
+      else if(collide({x:player.x,y:player.y,w:player.w,h:player.h}, e)){
+        playSfx(sfxCrash); addParticles(player.x+player.w/2, player.y+player.h/2, 48, '#ff3b30');
+        running=false; paused=false; resetBest();
+        setTimeout(()=>{ modal.style.display='grid'; document.querySelector('.card h1').textContent='Crash! New run?'; }, 50);
+      }
+    }
+
+    // Scroll road
+    road.scroll = (road.scroll + speed*1.2) % (52*DPR);
+
+    // Draw
+    ctx.clearRect(0,0,W,H);
+    drawRoad();
+
+    // Draw enemies
+    enemies.forEach(e=> drawCar(e.x, e.y, e.w, e.h, e.color));
+
+    // Draw player
+    drawCar(player.x, player.y, player.w, player.h, player.color);
+
+    // Particles
+    for(let i=particles.length-1;i>=0;i--){
+      const p=particles[i]; p.x+=p.vx; p.y+=p.vy; p.life-=1; ctx.fillStyle=p.color; ctx.fillRect(p.x-2, p.y-2, 4, 4); if(p.life<=0) particles.splice(i,1);
+    }
+
+    // HUD text
+    elSpeed.textContent = Math.round(speed*6.5);
+    elScore.textContent = Math.floor(score);
+
+    if(running) requestAnimationFrame(loop);
+  }
+
+  // Initialize sizes & player
+  resize();
+  player.w = 64*DPR; player.h = 128*DPR;
+
+  // Prevent context menu on long-press for nicer mobile feel
+  window.addEventListener('contextmenu',e=>e.preventDefault());
+
+  // Expose a quick share link
+  if('share' in navigator){
+    const shareBtn=document.createElement('button');
+    shareBtn.className='icon'; shareBtn.textContent='📤'; shareBtn.title='Share';
+    shareBtn.onclick=()=>navigator.share({title:'F1 Racer', text:'Try this tiny F1 racing game!', url:location.href});
+    document.querySelector('.hud .group:last-child').prepend(shareBtn);
+  }
+  </script>
+</body>
+</html>
